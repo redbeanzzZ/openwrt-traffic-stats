@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <div class="DeviceDetailView">
     <div class="card" style="display: flex; align-items: center; justify-content: space-between">
       <div>
         <h3 class="card-title" style="margin-bottom: 4px">
@@ -22,6 +22,7 @@
         @update:range="range = $event"
       />
       <div v-if="loadingTraffic" class="muted" style="text-align: center; padding: 40px">加载中…</div>
+      <div v-else-if="trafficError" role="alert" style="color: #dc2626; padding: 12px">{{ trafficError }}</div>
       <div v-else-if="!traffic?.points.length" class="muted" style="text-align: center; padding: 40px">
         该设备在选定窗口内没有流量
       </div>
@@ -31,6 +32,7 @@
     <div class="card">
       <h3 class="card-title">协议分布(在干嘛)</h3>
       <div v-if="loadingProto" class="muted" style="text-align: center; padding: 40px">加载中…</div>
+      <div v-else-if="protocolError" role="alert" style="color: #dc2626; padding: 12px">{{ protocolError }}</div>
       <div v-else-if="!protocols.length" class="muted" style="text-align: center; padding: 40px">无数据</div>
       <div v-else style="display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: center">
         <div ref="pieEl" class="chart-host" style="height: 320px"></div>
@@ -60,27 +62,30 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue';
 import * as echarts from 'echarts';
 import BandwidthChart from '../components/BandwidthChart.vue';
 import GranularitySelector from '../components/GranularitySelector.vue';
 import { getDevice, getDeviceTraffic, getDeviceProtocols } from '../api/devices';
 import { fmtBytes, mysqlNow } from '../utils/format';
-import type { Granularity, ProtocolStat, WanTrafficResponse } from '../types';
+import type { DeviceTrafficResponse, Granularity, ProtocolStat } from '../types';
 
 const props = defineProps<{ mac: string }>();
 
 const device = ref<Awaited<ReturnType<typeof getDevice>> | null>(null);
-const traffic = ref<WanTrafficResponse | null>(null);
+const traffic = ref<DeviceTrafficResponse | null>(null);
 const protocols = ref<ProtocolStat[]>([]);
 const granularity = ref<Granularity>('hour');
 // 默认最近 24 小时
 const range = ref<[Date, Date]>([new Date(Date.now() - 24 * 3600 * 1000), new Date()]);
 const loadingTraffic = ref(false);
 const loadingProto = ref(false);
+const trafficError = ref<string | null>(null);
+const protocolError = ref<string | null>(null);
 
 const pieEl = ref<HTMLDivElement | null>(null);
 let pieChart: echarts.ECharts | null = null;
+let pieResizeObserver: ResizeObserver | null = null;
 
 async function loadDevice() {
   try {
@@ -90,37 +95,60 @@ async function loadDevice() {
   }
 }
 
+/**
+ * @description: 加载设备流量并显式展示请求错误
+ */
 async function loadTraffic() {
   loadingTraffic.value = true;
+  trafficError.value = null;
   try {
     traffic.value = await getDeviceTraffic(props.mac, {
       granularity: granularity.value,
       from: mysqlNow(range.value[0]),
       to: mysqlNow(range.value[1]),
     });
+  } catch (e) {
+    trafficError.value = `流量趋势加载失败：${e instanceof Error ? e.message : String(e)}`;
   } finally {
     loadingTraffic.value = false;
   }
 }
 
+/**
+ * @description: 加载所选时间范围内的协议分布
+ */
 async function loadProtocols() {
   loadingProto.value = true;
+  protocolError.value = null;
   try {
     const r = await getDeviceProtocols(props.mac, {
       from: mysqlNow(range.value[0]),
       to: mysqlNow(range.value[1]),
     });
     protocols.value = r.protocols;
-    await nextTick();
-    renderPie();
+  } catch (e) {
+    protocolError.value = `协议分布加载失败：${e instanceof Error ? e.message : String(e)}`;
   } finally {
     loadingProto.value = false;
   }
 }
 
+/**
+ * @description: 在容器挂载后渲染饼图，容器移除时释放旧实例
+ */
 function renderPie() {
+  if (pieChart && pieChart.getDom() !== pieEl.value) {
+    pieResizeObserver?.disconnect();
+    pieResizeObserver = null;
+    pieChart.dispose();
+    pieChart = null;
+  }
   if (!pieEl.value) return;
-  if (!pieChart) pieChart = echarts.init(pieEl.value);
+  if (!pieChart) {
+    pieChart = echarts.init(pieEl.value);
+    pieResizeObserver = new ResizeObserver(resizePie);
+    pieResizeObserver.observe(pieEl.value);
+  }
   pieChart.setOption({
     tooltip: {
       trigger: 'item',
@@ -144,6 +172,13 @@ function renderPie() {
   });
 }
 
+/**
+ * @description: 随容器大小调整饼图尺寸
+ */
+function resizePie() {
+  pieChart?.resize();
+}
+
 onMounted(async () => {
   await loadDevice();
   await Promise.all([loadTraffic(), loadProtocols()]);
@@ -151,12 +186,17 @@ onMounted(async () => {
 
 watch([granularity, range], loadTraffic);
 watch(range, loadProtocols);
+// 等待加载状态对应的 DOM 更新，确保图表实例始终绑定当前容器
+watch([pieEl, protocols], renderPie, { flush: 'post' });
 watch(() => props.mac, async () => {
   await loadDevice();
   await Promise.all([loadTraffic(), loadProtocols()]);
 });
 
 onBeforeUnmount(() => {
+  pieResizeObserver?.disconnect();
+  pieResizeObserver = null;
   pieChart?.dispose();
+  pieChart = null;
 });
 </script>

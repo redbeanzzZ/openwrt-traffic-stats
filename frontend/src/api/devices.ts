@@ -2,10 +2,10 @@ import { http } from './client';
 import type {
   DeviceListResponse,
   DeviceProtocolResponse,
+  DeviceTrafficResponse,
   Granularity,
   Order,
   SortBy,
-  WanTrafficResponse,
 } from '../types';
 
 export function listDevices(params: {
@@ -31,8 +31,8 @@ export function getDevice(mac: string): Promise<{
 export function getDeviceTraffic(
   mac: string,
   params: { granularity: Granularity; from?: string; to?: string }
-): Promise<WanTrafficResponse> {
-  return http.get<WanTrafficResponse>(`/devices/${mac}/traffic`, { params }).then((r) => r.data);
+): Promise<DeviceTrafficResponse> {
+  return http.get<DeviceTrafficResponse>(`/devices/${mac}/traffic`, { params }).then((r) => r.data);
 }
 
 export function getDeviceProtocols(

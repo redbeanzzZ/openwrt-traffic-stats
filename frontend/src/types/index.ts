@@ -13,6 +13,14 @@ export interface WanTrafficResponse {
   points: TrafficPoint[];
 }
 
+export interface DeviceTrafficResponse {
+  mac: string;
+  granularity: Granularity;
+  from: string;
+  to: string;
+  points: TrafficPoint[];
+}
+
 export interface WanSummary {
   iface: string;
   from: string;

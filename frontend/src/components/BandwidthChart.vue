@@ -1,5 +1,5 @@
 <template>
-  <div ref="hostEl" class="chart-host"></div>
+  <div ref="hostEl" class="BandwidthChart chart-host"></div>
 </template>
 
 <script setup lang="ts">
@@ -17,6 +17,7 @@ const props = defineProps<{
 
 const hostEl = ref<HTMLDivElement | null>(null);
 let chart: echarts.ECharts | null = null;
+let resizeObserver: ResizeObserver | null = null;
 
 function pad(n: number): string {
   return String(n).padStart(2, '0');
@@ -84,6 +85,9 @@ function formatTooltipTitle(v: string): string {
   );
 }
 
+/**
+ * @description: 构建流量图配置，单个时间点显示标记避免曲线不可见
+ */
 function buildOption() {
   const points = normalizePoints();
   const xData = points.map((p) => p.ts);
@@ -123,7 +127,8 @@ function buildOption() {
         name: '下行',
         type: 'line',
         smooth: true,
-        symbol: 'none',
+        symbol: points.length === 1 ? 'circle' : 'none',
+        symbolSize: 8,
         areaStyle: { opacity: 0.15 },
         lineStyle: { width: 2 },
         itemStyle: { color: '#2563eb' },
@@ -133,7 +138,8 @@ function buildOption() {
         name: '上行',
         type: 'line',
         smooth: true,
-        symbol: 'none',
+        symbol: points.length === 1 ? 'circle' : 'none',
+        symbolSize: 8,
         areaStyle: { opacity: 0.15 },
         lineStyle: { width: 2 },
         itemStyle: { color: '#16a34a' },
@@ -152,18 +158,23 @@ onMounted(() => {
   if (!hostEl.value) return;
   chart = echarts.init(hostEl.value);
   render();
-  window.addEventListener('resize', resize);
+  resizeObserver = new ResizeObserver(resize);
+  resizeObserver.observe(hostEl.value);
 });
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', resize);
+  resizeObserver?.disconnect();
+  resizeObserver = null;
   chart?.dispose();
   chart = null;
 });
 
+/**
+ * @description: 随图表容器尺寸变化调整画布
+ */
 function resize() {
   chart?.resize();
 }
 
-watch(() => [props.points, props.granularity, props.range], render, { deep: true });
+watch(() => [props.points, props.granularity, props.range, props.title], render, { deep: true, flush: 'post' });
 </script>
