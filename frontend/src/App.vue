@@ -5,6 +5,7 @@
       <nav>
         <RouterLink to="/wan">WAN 上下行</RouterLink>
         <RouterLink to="/devices">设备列表</RouterLink>
+        <RouterLink to="/ai">AI 对话</RouterLink>
       </nav>
     </header>
     <main class="content">

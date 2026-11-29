@@ -26,3 +26,10 @@ PROGRESS.md
 # Vite/unplugin 自动生成的类型文件
 frontend/auto-imports.d.ts
 frontend/components.d.ts
+
+# Python 开发环境与缓存
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
